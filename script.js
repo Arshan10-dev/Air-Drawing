@@ -28,11 +28,9 @@ const G = {
   SELECT:  'SELECT',
   ERASE:   'ERASE',
   FIST:    'FIST',
-  THUMBUP: 'THUMBUP',
 };
 
 const FIST_HOLD_MS = 2000;
-const SAVE_COOLDOWN_MS = 2500;
 const MAX_HISTORY = 40;
 const SMOOTH_ALPHA = 0.28;       // lower = smoother but more lag
 const COLOR_HOVER_RADIUS = 32;   // px distance to trigger color select
@@ -62,7 +60,6 @@ const S = {
   // Gesture
   gesture: G.NONE,
   fistStart: null,
-  saveCooldown: 0,
   gestureErasePrev: false,  // were we erasing last frame
 
   // Landmarks
@@ -267,13 +264,6 @@ function classifyGesture(lm) {
   const iUp = ext(0), mUp = ext(1), rUp = ext(2), pUp = ext(3);
   const extCount = [iUp, mUp, rUp, pUp].filter(Boolean).length;
 
-  const thumbTip = lm[4], thumbMcp = lm[2];
-  const wrist    = lm[0];
-
-  // Thumb up — tip significantly above wrist, all fingers closed
-  const thumbWristDy = wrist.y - thumbTip.y; // positive = tip above wrist
-  if (thumbWristDy > 0.12 && extCount === 0) return G.THUMBUP;
-
   // Fist — all closed
   if (extCount === 0) return G.FIST;
 
@@ -344,20 +334,6 @@ function clearCanvas(silent) {
   S.totalStrokes = 0;
   S.totalPoints  = 0;
   if (!silent) flash('CANVAS CLEARED');
-}
-
-function saveImage() {
-  const tmp = document.createElement('canvas');
-  tmp.width = drawCv.width; tmp.height = drawCv.height;
-  const tc = tmp.getContext('2d');
-  tc.fillStyle = '#04050f';
-  tc.fillRect(0, 0, tmp.width, tmp.height);
-  tc.drawImage(drawCv, 0, 0);
-  const a = document.createElement('a');
-  a.download = `airdraw_${Date.now()}.png`;
-  a.href = tmp.toDataURL('image/png');
-  a.click();
-  flash('IMAGE SAVED 💾');
 }
 
 // ── Stroke primitives ─────────────────────────────
@@ -828,16 +804,6 @@ function handleGesture(g, fx, fy, ts) {
       break;
     }
 
-    case G.THUMBUP: {
-      if (S.isDrawing) finishStroke();
-      S.gestureErasePrev = false;
-      if (ts - S.saveCooldown > SAVE_COOLDOWN_MS) {
-        S.saveCooldown = ts;
-        saveImage();
-      }
-      break;
-    }
-
     default: {
       if (S.isDrawing) finishStroke();
       S.gestureErasePrev = false;
@@ -875,7 +841,6 @@ function setGestureUI(g) {
     [G.SELECT]:  'g-select',
     [G.ERASE]:   'g-erase',
     [G.FIST]:    'g-fist',
-    [G.THUMBUP]: 'g-save',
   };
   if (map[g]) document.getElementById(map[g])?.classList.add('lit');
   updateModePill(g);
@@ -894,9 +859,6 @@ function updateModePill(g) {
   } else if (g === G.DRAW) {
     modePill.textContent = S.mode === 'shapes' ? '⬡ SHAPE DRAW' : '✏ DRAWING';
     modePill.className   = S.mode === 'shapes' ? 'shapes' : 'draw';
-  } else if (g === G.THUMBUP) {
-    modePill.textContent = '💾 SAVING…';
-    modePill.className   = 'select';
   } else if (g === G.FIST) {
     modePill.textContent = '✊ HOLD TO CLEAR';
     modePill.className   = 'erase';
@@ -948,7 +910,6 @@ document.addEventListener('keydown', e => {
     case 'z': undo(); break;
     case 'y': redo(); break;
     case 'x': clearCanvas(false); break;
-    case 'p': saveImage(); break;
     case 'f': toggleFS(); break;
     case '?': toggleKb(); break;
     case '+': case '=':
@@ -984,7 +945,6 @@ function wireUI() {
   $('btn-undo').addEventListener('click',   undo);
   $('btn-redo').addEventListener('click',   redo);
   $('btn-clear').addEventListener('click',  () => clearCanvas(false));
-  $('btn-save').addEventListener('click',   saveImage);
   $('btn-fs').addEventListener('click',     toggleFS);
   $('btn-kb').addEventListener('click',     toggleKb);
 
